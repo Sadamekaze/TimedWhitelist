@@ -52,17 +52,6 @@ if not any(row["id"] == "timed_whitelist" for row in studio("list_projects")):
            repository=listing["source"], homepage=listing["homepage"],
            issues=listing["issues"], commands=listing["commands"],
            license=listing.get("license", "All Rights Reserved"))
-media = studio("list_media")["media"]
-for kind, filename, alt in [
-    ("icon", "icon.png", "Gold pocket watch with a green check mark"),
-    ("gallery", "banner.png", "Timed Whitelist with a pocket watch and checklist"),
-]:
-    if any(row["kind"] == kind and row["state"] in {"approved", "pending"} for row in media):
-        continue
-    image = Path(".github/art", filename).read_bytes()
-    receipt = studio("upload_media", kind=kind, alt=alt, base64=base64.b64encode(image).decode())
-    print(filename, "submitted")
-
 draft = studio("get_project")
 if draft["id"] != "timed_whitelist" or draft["kind"] != "plugin":
     raise SystemExit("Expected the timed_whitelist plugin project.")
@@ -79,3 +68,14 @@ else:
 if entry["state"] not in {"pending", "approved", "published"}:
     raise SystemExit("Check the release status in Studio.")
 print("TimedWhitelist", tag, entry["state"])
+
+media = studio("list_media")["media"]
+for kind, filename, alt in [
+    ("icon", "icon.png", "Gold pocket watch with a green check mark"),
+    ("gallery", "banner.png", "Timed Whitelist with a pocket watch and checklist"),
+]:
+    if any(row["kind"] == kind and row["state"] in {"approved", "pending"} for row in media):
+        continue
+    image = Path(".github/art", filename).read_bytes()
+    studio("upload_media", kind=kind, alt=alt, base64=base64.b64encode(image).decode())
+    print(filename, "submitted")
