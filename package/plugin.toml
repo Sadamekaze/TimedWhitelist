@@ -1,0 +1,5 @@
+id = "timed_whitelist"
+name = "Timed Whitelist"
+version = "0.1.0"
+api_version = "1.20"
+capabilities = ["commands", "events", "console", "persistence", "whole_world"]

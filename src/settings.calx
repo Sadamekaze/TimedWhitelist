@@ -1,0 +1,11 @@
+module settings
+import calcite.attrs.{Access, config, permission}
+
+@permission("timed_whitelist.admin", default: Access.Op, level: 3)
+pub struct Admin {}
+
+@config
+pub struct Settings {
+    /// Display deadlines in UTC or a fixed offset such as UTC+8 or UTC-03:30.
+    pub timezone: String = "UTC"
+}

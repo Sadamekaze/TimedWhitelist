@@ -1,0 +1,78 @@
+name: TimedWhitelist CI
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: plugin
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: ellipog/calcite
+          ref: fe8d57969dad0bd68dcc6a89cf9bc96610e98982
+          path: plugin/.build
+          sparse-checkout: plugins/sdk
+          persist-credentials: false
+      - name: Validate package, plugin and tag versions
+        working-directory: plugin
+        run: |
+          python3 - <<'PY'
+          import os, re, tomllib, pathlib
+          def read(name):
+              return pathlib.Path(name).read_text()
+          m = tomllib.loads(read('package/plugin.toml'))
+          p = tomllib.loads(read('calx.toml'))['package']
+          assert m['id'] == p['name'] == 'timed_whitelist'
+          assert m['version'] == p['version'] and re.fullmatch(r'\d+\.\d+\.\d+', m['version'])
+          assert f'version: "{m["version"]}"' in read('src/timed_whitelist.calx')
+          if os.environ['GITHUB_REF_TYPE'] == 'tag':
+              assert os.environ['GITHUB_REF_NAME'] == 'v' + m['version']
+          PY
+      - name: Install Calx and WASM linker
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y lld
+          curl -fsSL https://calxlang.com/install.sh | CALX_VERSION=0.1.0-nightly.202612220241 sh
+          echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
+      - name: Build and validate WASM
+        working-directory: plugin
+        run: |
+          mkdir ../package ../dist
+          calx fmt --check src/*.calx
+          calx check src/timed_whitelist.calx
+          calx build --target wasm32 --release src/timed_whitelist.calx -o ../package/plugin.wasm
+          node -e "new WebAssembly.Module(require('fs').readFileSync('../package/plugin.wasm'))"
+          cp package/plugin.toml ../package/
+          mkdir ../package/assets
+          cp README.md ../package/assets/description.md
+      - name: Pack TimedWhitelist and corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.0 -R ellipog/calcite -p calcite-linux-x64.tar.gz
+          echo 'd6717e69b3f5ecb3415af69c73c70150735ecbd6a17d256487d8bd3bf0dbe82a  calcite-linux-x64.tar.gz' | sha256sum -c -
+          mkdir runtime
+          tar -xzf calcite-linux-x64.tar.gz -C runtime
+          runtime/calcite/calcite --pack-plugin package
+          unzip -t package.calcite
+          mv package.calcite dist/timed_whitelist.calcite
+          git -C plugin archive --format=zip -o ../dist/timed_whitelist-source.zip HEAD
+          cd dist
+          sha256sum timed_whitelist* > SHA256SUMS
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: timed_whitelist
+          path: dist/
+          if-no-files-found: error

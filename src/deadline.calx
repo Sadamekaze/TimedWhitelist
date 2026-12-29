@@ -1,0 +1,58 @@
+module deadline
+import calcite.attrs.{nbt}
+import std.time.{DateTime, Timestamp}
+
+fn number(s: String) -> i32? {
+    if s.is_empty() or s.len() > 2 { return none }
+    for i in 0..s.len() {
+        if s.byte_at(i) < 48 or s.byte_at(i) > 57 { return none }
+    }
+    return i32.parse(s)
+}
+
+pub fn zone(raw: String) -> i32? {
+    let z = raw.trim().to_lower_root()
+    if z == "server" { return none }
+    if z == "utc" { return some(0) }
+    if not z.starts_with("utc+") and not z.starts_with("utc-") { return none }
+    let parts = z[4..z.len()].split(":")
+    if parts.len() > 2 or parts.is_empty() { return none }
+    let hours = number(parts[0]) else return none
+    var minutes = 0
+    if parts.len() == 2 {
+        if parts[1].len() != 2 { return none }
+        minutes = number(parts[1]) ?? 60
+    }
+    if hours > 14 or minutes > 59 or (hours == 14 and minutes != 0) { return none }
+    let sign = if z.starts_with("utc-") { -1 } else { 1 }
+    return some(sign * (hours * 3600 + minutes * 60))
+}
+
+pub fn label(seconds: i32) -> String {
+    let sign = if seconds < 0 { "-" } else { "+" }
+    let hours = seconds.abs() / 3600
+    let minutes = seconds.abs() / 60 % 60
+    let pad = if minutes < 10 { "0" } else { "" }
+    return "UTC{sign}{hours}:{pad}{minutes}"
+}
+
+@nbt
+pub struct Deadline {
+    pub stamp: String
+    pub milli: i32
+    // Older records used WITA and had no offset field.
+    pub offset: i32 = 28800
+}
+
+pub fn encode(ms: i64, fixed: i32?) -> Deadline {
+    let offset = fixed ?? 0
+    let local = (Timestamp { unix_ms: ms }).date_time(offset)
+    let full = local.format(String("%Y%m%d-%H%M%S"))
+    return Deadline { stamp: full[2..full.len()], milli: local.milli, offset: offset }
+}
+
+pub fn decode(value: Deadline) -> i64 {
+    if value.stamp.len() != 13 or value.milli < 0 or value.milli > 999 { return 0 }
+    let local = DateTime.parse("20{value.stamp}", String("%Y%m%d-%H%M%S")) else return 0
+    return local.timestamp(value.offset).unix_ms + i64(value.milli)
+}

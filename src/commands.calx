@@ -1,0 +1,58 @@
+module commands
+import calcite.{ServerCtx}
+import calcite.attrs.{command}
+import calcite.kit.{Greedy, Source, Text}
+import deadline.{encode, decode, label, zone}
+import duration.{parse_duration, remaining}
+import grants.{current, revoke, valid_name}
+import settings.{Settings}
+
+@command("twl", requires: "timed_whitelist.admin")
+pub fn twl(ctx: ServerCtx, _src: Source, args: Greedy) -> Text ! Text {
+    var words = List<String>()
+    for word in args.text.split(" ") {
+        if not word.is_empty() { words.push(word.copy()) }
+    }
+    let now = try ctx.server_now_millis()
+    let config_value = try Settings.get(ctx)
+    let fixed = zone(config_value.timezone)
+    var grants = try current(ctx, now, none)
+    if words.len() == 1 and words[0] == "list" {
+        var out = String("Timed whitelist")
+        for (name, end) in grants.entries {
+            let expires = decode(end)
+            let display = encode(expires, fixed)
+            out.push_str(" | {name} {remaining(expires - now)} {display.stamp} {label(display.offset)}")
+        }
+        return Text.plain(out)
+    }
+    if words.len() < 2 or not valid_name(words[1]) { fail Text.plain("Use /twl add <name> <duration>, check <name>, remove <name> or list") }
+    let name = words[1].copy()
+    var key = name.copy()
+    for (saved, _) in grants.entries {
+        if saved.to_lower_root() == name.to_lower_root() { key = saved.copy() }
+    }
+    if words[0] == "add" {
+        var raw = String()
+        for i in 2..words.len() { raw.push_str(" {words[i]}") }
+        let seconds = parse_duration(raw) else fail Text.plain("Use 1 day 2 hours, 2 minutes or 2s (maximum 3650 days)")
+        if grants.entries.len() >= 512 and not grants.entries.contains(key) { fail Text.plain("Timed whitelist is full (512 entries)") }
+        let deadline = encode(now + seconds * 1000, fixed)
+        grants.entries.insert(key.copy(), deadline.copy())
+        try grants.put(ctx)
+        try ctx.command_run_console("whitelist add {key}")
+        return Text.plain("Requested whitelist access for {key} for {remaining(seconds*1000)} until {deadline.stamp} {label(deadline.offset)}")
+    }
+    if words.len() != 2 or (words[0] != "remove" and words[0] != "check") { fail Text.plain("Use /twl add, remove, check or list") }
+    if not grants.entries.contains(key) { fail Text.plain("No timed entry for {name}") }
+    let end = grants.entries[key].copy()
+    if words[0] == "check" {
+        let expires = decode(end)
+        let display = encode(expires, fixed)
+        return Text.plain("{key} has {remaining(expires - now)} left until {display.stamp} {label(display.offset)}")
+    }
+    try revoke(ctx, key)
+    _ = grants.entries.remove(key)
+    try grants.put(ctx)
+    return Text.plain("Requested removal of {key}")
+}

@@ -1,0 +1,16 @@
+module events
+import calcite.{AbiError, ServerCtx}
+import calcite.attrs.{every, on}
+import calcite.kit.{Event}
+import grants.{current}
+
+@every(ticks: 5)
+pub fn expire(ctx: ServerCtx) ! AbiError {
+    _ = try current(ctx, try ctx.server_now_millis(), none)
+}
+
+@on("player_join")
+pub fn joined(ctx: ServerCtx, event: Event) ! AbiError {
+    let player = event.player("player") else return
+    _ = try current(ctx, try ctx.server_now_millis(), some(try ctx.player_name(player)))
+}

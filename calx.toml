@@ -1,0 +1,7 @@
+[package]
+name = "timed_whitelist"
+version = "0.1.0"
+allow_unsafe_modules = ["calcite.abi"]
+
+[dependencies]
+calcite = { path = ".build/plugins/sdk" }

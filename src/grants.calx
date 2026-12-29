@@ -1,0 +1,71 @@
+module grants
+import calcite.{AbiError, ServerCtx, Player}
+import calcite.attrs.{Owner, save}
+import deadline.{Deadline, encode, decode}
+
+@save(per: Owner.Global)
+pub struct Grants {
+    pub entries: SortedMap<String, Deadline> = SortedMap<String, Deadline>()
+    // Read pre-migration epoch milliseconds once.
+    pub deadlines: SortedMap<String, i64> = SortedMap<String, i64>()
+}
+
+pub fn valid_name(name: String) -> bool {
+    if name.is_empty() or name.len() > 16 { return false }
+    for j in 0..name.len() {
+        let c = name.byte_at(j)
+        if not ((c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95) { return false }
+    }
+    return true
+}
+
+pub fn revoke(ctx: ServerCtx, name: String, joining: String? = none) ! AbiError {
+    if not valid_name(name) { return }
+    try ctx.command_run_console("whitelist remove {name}")
+    // The joining player may be absent from the tick-start snapshot.
+    if let player = joining {
+        if valid_name(player) and player.to_lower_root() == name.to_lower_root() {
+            try ctx.command_run_console("kick {player} Whitelist access ended")
+            return
+        }
+    }
+    for info in try ctx.server_players() {
+        let online = match ctx.player_name(Player { raw: info.player }) {
+            ok(value) => value,
+            err(_) => continue,
+        }
+        if valid_name(online) and online.to_lower_root() == name.to_lower_root() {
+            try ctx.command_run_console("kick {online} Whitelist access ended")
+        }
+    }
+}
+
+pub fn current(ctx: ServerCtx, now: i64, joining: String?) -> Grants ! AbiError {
+    var grants = try Grants.of(ctx)
+    let migrate = not grants.deadlines.is_empty()
+    if migrate {
+        for (name, ms) in grants.deadlines {
+            if valid_name(name) and ms > now and ms <= now + 315360000000 {
+                grants.entries.insert(name.copy(), encode(ms, none))
+            } else if valid_name(name) {
+                try revoke(ctx, name, joining)
+            }
+        }
+        grants.deadlines = SortedMap<String, i64>()
+    }
+    var due = List<String>()
+    for (name, end) in grants.entries {
+        if decode(end) > now { continue }
+        if let player = joining {
+            if player.to_lower_root() != name.to_lower_root() { continue }
+        }
+        due.push(name.copy())
+        if due.len() == 8 { break }
+    }
+    for name in due {
+        try revoke(ctx, name, joining)
+        _ = grants.entries.remove(name)
+    }
+    if migrate or not due.is_empty() { try grants.put(ctx) }
+    return grants
+}

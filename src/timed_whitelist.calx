@@ -1,0 +1,15 @@
+import calcite.attrs.{plugin}
+import settings.{Settings, Admin}
+import grants.{Grants}
+import commands.{Twl}
+import events.{Expire, Joined}
+
+@plugin(id: "timed_whitelist", name: "Timed Whitelist", version: "0.1.0", api: "1.20")
+pub struct TimedWhitelist {
+    settings: Settings
+    admin: Admin
+    grants: Grants
+    twl: Twl
+    expire: Expire
+    joined: Joined
+}

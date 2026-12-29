@@ -1,0 +1,38 @@
+module duration
+
+pub fn parse_duration(raw: String) -> i64? {
+    var amount = 0i64
+    var total = 0i64
+    let limit = 315360000i64
+    for part in raw.to_lower_root().replace(",", " ").split(" ") {
+        if part.is_empty() { continue }
+        var i = 0usize
+        if amount != 0 and part.byte_at(0) >= 48 and part.byte_at(0) <= 57 { return none }
+        for j in 0..part.len() {
+            let c = part.byte_at(j)
+            if c < 48 or c > 57 { break }
+            if amount > limit / 10 { return none }
+            amount = amount * 10 + i64(c - 48)
+            i += 1
+        }
+        if amount == 0 { return none }
+        if i == part.len() { continue }
+        let unit = match part[i..part.len()] {
+            "day" | "days" | "d" => 86400i64,
+            "hour" | "hours" | "h" => 3600i64,
+            "minute" | "minutes" | "m" => 60i64,
+            "second" | "seconds" | "s" => 1i64,
+            _ => return none,
+        }
+        if amount > (limit - total) / unit { return none }
+        total += amount * unit
+        amount = 0
+    }
+    if amount != 0 or total == 0 { return none }
+    return some(total)
+}
+
+pub fn remaining(ms: i64) -> String {
+    let seconds = (ms.max(0) + 999) / 1000
+    return "{seconds / 86400}d {seconds / 3600 % 24}h {seconds / 60 % 60}m {seconds % 60}s"
+}
