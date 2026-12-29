@@ -15,7 +15,3 @@
 !/src/*.calx
 !/.github/publish.py
 !/.github/workflows/studio.yml
-!/.github/art/
-/.github/art/*
-!/.github/art/icon.png
-!/.github/art/banner.png
