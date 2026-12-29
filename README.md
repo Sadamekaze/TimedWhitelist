@@ -4,6 +4,8 @@ Give players temporary access to a Calcite server with the built-in whitelist. F
 
 ## Install
 
+[Download the latest release](https://github.com/Sadamekaze/TimedWhitelist/releases/latest)
+
 Copy the WASM bundle `timed_whitelist.calcite` into `plugins/`. Merge this into `plugins/capabilities.toml`.
 
 ```toml
@@ -47,7 +49,13 @@ git clone --depth 1 --branch v1.0.0 --sparse https://github.com/ellipog/calcite.
 git -C .build sparse-checkout set plugins/sdk
 calx check src/timed_whitelist.calx
 calx build --target wasm32 --release src/timed_whitelist.calx -o package/plugin.wasm
+mkdir -p package/assets
+cp README.md package/assets/description.md
 calcite --pack-plugin package
 ```
 
 Rename `package.calcite` to `timed_whitelist.calcite` before installing.
+
+## Releases
+
+Push a tag matching the manifest version (for example, `v0.1.0`) to publish the WASM bundle, source archive and SHA256SUMS. With the repository variable `CALCITE_STUDIO_ENABLED=true` and the `CALCITE_CREATOR_KEY` secret configured, the workflow submits the release to Studio. Retry a published tag from the Studio workflow if needed.
