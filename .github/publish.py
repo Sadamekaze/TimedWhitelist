@@ -51,7 +51,7 @@ if not any(row["id"] == "timed_whitelist" for row in studio("list_projects")):
            tags=listing["tags"], category=listing["category"],
            repository=listing["source"], homepage=listing["homepage"],
            issues=listing["issues"], commands=listing["commands"],
-           license=listing.get("license", ""))
+           license=listing.get("license", "All Rights Reserved"))
 media = studio("list_media")["media"]
 for kind, filename, alt in [
     ("icon", "icon.png", "Gold pocket watch with a green check mark"),
