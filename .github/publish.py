@@ -44,7 +44,10 @@ tag = os.environ["RELEASE_TAG"]
 assert tag == "v" + manifest["version"]
 data = bundle.read_bytes()
 digest = hashlib.sha256(data).hexdigest()
+retry = os.environ.get("MEDIA_ONLY") == "true"
 if not any(row["id"] == "timed_whitelist" for row in studio("list_projects")):
+    if retry:
+        raise SystemExit("Project missing")
     listing = manifest["directory"]
     studio("create_project", kind="plugin", name=manifest["name"],
            summary=listing["summary"], description=description,
@@ -61,6 +64,8 @@ for entry in studio("list_releases"):
             raise SystemExit("This version already has a different bundle. Use a new version.")
         break
 else:
+    if retry:
+        raise SystemExit("Release missing")
     entry = studio("upload_release", revision=draft["revision"], tag=tag,
                    bundle=base64.b64encode(data).decode("ascii"))
     if entry["id"] != "timed_whitelist" or entry["sha256"] != digest:
@@ -69,7 +74,13 @@ if entry["state"] not in {"pending", "approved", "published"}:
     raise SystemExit("Check the release status in Studio.")
 print("TimedWhitelist", tag, entry["state"])
 
-media = studio("list_media")["media"]
+try:
+    media = studio("list_media")["media"]
+except SystemExit as exc:
+    if entry["state"] == "pending" and str(exc) == "Studio rejected list_media: not_owner":
+        print("::warning::Studio has not granted media access yet. Artwork deferred.")
+        raise SystemExit(0)
+    raise
 for kind, filename, alt in [
     ("icon", "icon.png", "Gold pocket watch with a green check mark"),
     ("gallery", "banner.png", "Timed Whitelist with a pocket watch and checklist"),
